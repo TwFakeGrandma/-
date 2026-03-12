@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>電子聯絡簿系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        /* --- 動畫定義 --- */
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes scaleIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        :root { --original-bg: linear-gradient(135deg, #b2d8ff 0%, #cce5ff 100%); }
+        
+        body { 
+            font-family: 'Roboto', 'Segoe UI', 'Microsoft JhengHei', sans-serif; 
+            margin: 0; padding: 0; min-height: 100vh;
+            background: var(--original-bg);
+            display: flex; justify-content: center; align-items: center;
+            transition: background 0.3s;
+        }
+
+        /* --- 介面樣式 --- */
+        .card-home { background: white; padding: 45px; border-radius: 40px; box-shadow: 0 15px 50px rgba(0,0,0,0.1); width: 90%; max-width: 480px; text-align: center; animation: fadeInUp 0.6s ease-out; position: relative; }
+        .home-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        .home-header h1 { color: #0984e3; font-size: 36px; margin: 0; font-weight: 900; }
+        input[type="date"], input[type="password"] { width: 100%; padding: 18px; border: 2px solid #f1f2f6; border-radius: 20px; margin: 12px 0; box-sizing: border-box; font-size: 18px; }
+        .btn-main { background: #0984e3; color: white; border: none; padding: 18px; width: 100%; border-radius: 20px; cursor: pointer; font-weight: 900; font-size: 20px; transition: 0.2s; margin-top: 10px; }
+
+        .page-gallery { width: 95%; max-width: 1200px; padding: 40px 20px; display: none; animation: scaleIn 0.5s ease-out; }
+        .nav-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 25px; }
+        
+        /* 照片牆卡片 */
+        .photo-card { position: relative; aspect-ratio: 1 / 1; border-radius: 40px; overflow: hidden; cursor: pointer; transition: 0.3s; box-shadow: 0 10px 25px rgba(0,0,0,0.15); }
+        .photo-card img { width: 100%; height: 100%; object-fit: cover; }
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 31, 77, 0.85); display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; }
+        
+        /* 照片牆日期：sans-serif + 900 Black */
+        .overlay h2 { font-size: 60px; margin: 0; font-family: sans-serif !important; font-weight: 900 !important; letter-spacing: -2px; }
+        .overlay hr { width: 60%; border: 0; border-top: 3px solid white; margin: 15px 0; }
+        .overlay p { font-size: 26px; letter-spacing: 6px; margin: 0; font-weight: bold; }
+
+        /* 詳細頁面 */
+        .page-detail { background: white; width: 95%; max-width: 680px; padding: 45px; border-radius: 40px; box-shadow: 0 20px 60px rgba(0,0,0,0.12); display: none; text-align: center; animation: fadeInUp 0.5s ease-out; position: relative; }
+        .detail-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        .btn-back { background: #636e72; color: white; border: none; padding: 12px 24px; border-radius: 15px; cursor: pointer; font-size: 18px; }
+        
+        /* 詳細頁日期：sans-serif + 700 Bold */
+        .detail-date-text { font-weight: 700 !important; font-size: 32px; color: #2d3436; font-family: sans-serif !important; letter-spacing: -1px; }
+        
+        .img-box { width: 100%; min-height: 350px; border: 4px dashed #f1f2f6; border-radius: 30px; display: flex; justify-content: center; align-items: center; color: #dfe6e9; margin-bottom: 30px; overflow: hidden; background: #fdfdfd; }
+        .img-box img { max-width: 100%; border-radius: 20px; }
+
+        /* 設定選單 */
+        .btn-settings { background: none; border: none; color: #0984e3; font-size: 22px; cursor: pointer; padding: 5px; }
+        .settings-panel { position: fixed; top: 80px; right: 20px; background: white; padding: 25px; border-radius: 25px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); width: 300px; z-index: 999; animation: scaleIn 0.3s; }
+        .settings-item { margin-bottom: 15px; display: flex; align-items: center; justify-content: space-between; }
+        .switch { position: relative; display: inline-block; width: 44px; height: 22px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 16px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: #0984e3; }
+        input:checked + .slider:before { transform: translateX(22px); }
+        .btn-toggle-small { padding: 5px 10px; border-radius: 8px; border: 1px solid #ddd; cursor:pointer; font-size: 12px; background: #f9f9f9; font-weight: bold; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="settingsMenu" class="settings-panel hidden">
+        <h3 id="set_title">系統設定</h3>
+        <div class="settings-item"><label id="set_bg">背景顏色</label><input type="color" id="bgPicker" value="#b2d8ff" onchange="changeColor(this.value)"></div>
+        <div class="settings-item"><label id="set_sound">點擊音效</label><label class="switch"><input type="checkbox" id="soundToggle" checked onchange="toggleSound(this.checked)"><span class="slider"></span></label></div>
+        <div class="settings-item"><label id="set_sound_mode">音效模式</label><button onclick="changeSoundMode()" id="soundModeBtn" class="btn-toggle-small"></button></div>
+        <div class="settings-item"><label id="set_lang">切換語言</label><button onclick="changeLang()" class="btn-toggle-small">CN / EN</button></div>
+        <button onclick="resetAll()" id="set_reset" style="width:100%; padding:10px; border:none; border-radius:10px; background:#dfe6e9; cursor:pointer; margin-bottom:10px; font-weight:bold;">恢復預設值</button>
+        <button onclick="toggleSettings()" id="set_close" style="width:100%; padding:10px; border:none; border-radius:10px; background:#0984e3; color:white; cursor:pointer; font-weight:bold;">關閉</button>
+    </div>
+
+    <div class="card-home" id="step1">
+        <div class="home-header">
+            <h1 id="h_title">📅 聯絡簿系統</h1>
+            <button class="btn-settings" onclick="toggleSettings()">⚙️</button>
+        </div>
+        <p id="h_sub" style="color: #636e72; font-size: 20px;">請選擇日期查看內容</p>
+        <input type="date" id="dateInput">
+        <button class="btn-main" onclick="handleEnter()" id="h_btn">進入系統</button>
+        <p id="h_all" style="margin-top: 25px; font-size: 16px; color: #0984e3; cursor: pointer; text-decoration: underline;" onclick="showGallery()">瀏覽照片牆</p>
+    </div>
+
+    <div class="page-gallery" id="step2">
+        <div class="nav-bar">
+            <button onclick="goHome()" id="g_back" style="background:none; border:none; color:#0984e3; font-size:20px; cursor:pointer; font-weight:bold;">← 返回首頁</button>
+            <button class="btn-settings" onclick="toggleSettings()" id="g_set">⚙️ 設定</button>
+        </div>
+        <div class="gallery-grid" id="mainGrid"></div>
+    </div>
+
+    <div class="page-detail" id="step3">
+        <div class="detail-nav">
+            <button class="btn-back" onclick="showGallery()" id="d_back">← 返回</button>
+            <div class="detail-date-text" id="dateLabel"></div>
+            <button class="btn-settings" onclick="toggleSettings()">⚙️</button>
+        </div>
+        <div class="img-box" id="imageArea">尚未上傳</div>
+        <button class="btn-main" style="background:#fed330; color:#2d3436; width:90%" onclick="toggleAdmin()" id="d_admin">管理員選單</button>
+        <div id="adminBox" class="hidden" style="margin-top:20px; padding:20px; border:2px solid #ffeaa7; border-radius:20px">
+            <input type="password" id="pwd" placeholder="密碼">
+            <input type="file" id="file" accept="image/*" style="margin:10px 0; font-size:14px;">
+            <button class="btn-main" style="background:#00b894; font-size:16px" onclick="upload()" id="d_save">儲存照片</button>
+            <button class="btn-main" style="background:#ff7675; font-size:16px" onclick="del()" id="d_del">刪除照片</button>
+        </div>
+    </div>
+
+<script>
+    // --- ☁️ Supabase 連線資訊 (已根據你的提供更換) ---
+    const SB_URL = 'https://rzjgocmffqtumsjuhkte.supabase.co';
+    const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ6amdvY21mZnF0dW1zanVoa3RlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzMjI1OTUsImV4cCI6MjA4ODg5ODU5NX0.e_JXqXJ4gd48WspNL-5bxvPfj8JAPOSavZM7L4bEg7s';
+    const _supabase = supabase.createClient(SB_URL, SB_KEY);
+
+    const MY_PASSWORD = "twfakegrandma67"; 
+    let currLang = localStorage.getItem('lang') || 'zh', soundOn = localStorage.getItem('sound') !== 'false', soundType = localStorage.getItem('soundType') || 'pop', currDate = "";
+
+    const i18n = {
+        zh: { h_title: "📅 聯絡簿系統", h_sub: "請選擇日期查看內容", h_btn: "進入系統", h_all: "瀏覽照片牆", g_back: "← 返回首頁", g_set: "⚙️ 設定", d_back: "← 返回", d_admin: "管理員選單", d_save: "驗證並儲存", d_del: "刪除照片", set_title: "系統設定", set_bg: "背景顏色", set_sound: "點擊音效", set_sound_mode: "音效模式", set_lang: "切換語言", set_reset: "恢復預設值", set_close: "關閉", alert_pwd: "密碼錯誤！", alert_del: "確定要刪除嗎？", overlay_text: "聯絡簿照片", no_img: "本日尚未上傳照片", sound_soft: "咚 (低音)", sound_pop: "啵 (清脆)" },
+        en: { h_title: "📅 Diary System", h_sub: "Select a date to view", h_btn: "ENTER SYSTEM", h_all: "Browse Gallery", g_back: "← Back Home", g_set: "⚙️ Settings", d_back: "← Back", d_admin: "Admin Menu", d_save: "Verify & Save", d_del: "Delete Photo", set_title: "System Settings", set_bg: "Background Color", set_sound: "Sound Effect", set_sound_mode: "Sound Mode", set_lang: "Language", set_reset: "Reset Defaults", set_close: "Close", alert_pwd: "Wrong Password!", alert_del: "Are you sure to delete?", overlay_text: "DIARY PHOTO", no_img: "No photo uploaded today", sound_soft: "Soft (Low)", sound_pop: "Pop (Crisp)" }
+    };
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playClick() {
+        if (!soundOn) return;
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.type = (soundType === 'soft' ? 'sine' : 'triangle');
+        osc.frequency.setValueAtTime((soundType === 'soft' ? 150 : 400), audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+        osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    window.onload = () => { applyLang(); updateSoundBtn(); const s = localStorage.getItem('bg'); if (s) document.body.style.background = s; document.getElementById('soundToggle').checked = soundOn; document.querySelectorAll('button, .photo-card, p').forEach(b => { if(b.onclick || b.classList.contains('photo-card')) b.addEventListener('click', playClick); }); };
+    function changeSoundMode() { soundType = (soundType === 'soft' ? 'pop' : 'soft'); localStorage.setItem('soundType', soundType); updateSoundBtn(); playClick(); }
+    function updateSoundBtn() { document.getElementById('soundModeBtn').innerText = (soundType === 'soft' ? i18n[currLang].sound_soft : i18n[currLang].sound_pop); }
+    function handleEnter() { playClick(); const d = document.getElementById('dateInput').value; if (!d) return; openDetail(d); }
+
+    // --- ☁️ 雲端功能：抓取照片牆 ---
+    async function showGallery() {
+        const { data, error } = await _supabase.from('diary_entries').select('*').order('date', { ascending: false });
+        if (error) { console.error(error); return; }
+        const grid = document.getElementById('mainGrid'); grid.innerHTML = '';
+        data.forEach(e => {
+            const [y, m, d] = e.date.split('-');
+            const item = document.createElement('div');
+            item.className = 'photo-card'; item.onclick = () => { playClick(); openDetail(e.date, e.image_data); };
+            item.innerHTML = `<img src="${e.image_data}"><div class="overlay"><h2>${m}/${d}</h2><hr><p>${i18n[currLang].overlay_text}</p></div>`;
+            grid.appendChild(item);
+        });
+        switchPage('step2');
+    }
+
+    // --- ☁️ 雲端功能：單日內容 ---
+    async function openDetail(date, existingImg = null) {
+        currDate = date; document.getElementById('dateLabel').innerText = date;
+        let img = existingImg;
+        if (!img) { const { data } = await _supabase.from('diary_entries').select('image_data').eq('date', date).single(); img = data ? data.image_data : null; }
+        document.getElementById('imageArea').innerHTML = img ? `<img src="${img}">` : i18n[currLang].no_img;
+        switchPage('step3');
+    }
+
+    // --- ☁️ 雲端功能：上傳與刪除 ---
+    async function upload() {
+        if (document.getElementById('pwd').value !== MY_PASSWORD) { alert(i18n[currLang].alert_pwd); return; }
+        const f = document.getElementById('file').files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = async (e) => {
+            const { error } = await _supabase.from('diary_entries').upsert({ date: currDate, image_data: e.target.result }, { onConflict: 'date' });
+            if (error) alert("雲端儲存失敗，請檢查資料表設定。"); else { alert("雲端儲存成功！"); openDetail(currDate); }
+        };
+        r.readAsDataURL(f);
+    }
+
+    async function del() {
+        if (document.getElementById('pwd').value !== MY_PASSWORD) { alert(i18n[currLang].alert_pwd); return; }
+        if (confirm(i18n[currLang].alert_del)) {
+            const { error } = await _supabase.from('diary_entries').delete().eq('date', currDate);
+            if (!error) { alert("已從雲端刪除"); openDetail(currDate); }
+        }
+    }
+
+    function toggleSettings() { playClick(); document.getElementById('settingsMenu').classList.toggle('hidden'); }
+    function changeColor(c) { document.body.style.background = c; localStorage.setItem('bg', c); }
+    function toggleSound(on) { soundOn = on; localStorage.setItem('sound', on); }
+    function changeLang() { currLang = (currLang === 'zh' ? 'en' : 'zh'); localStorage.setItem('lang', currLang); applyLang(); updateSoundBtn(); }
+    function resetAll() { localStorage.clear(); location.reload(); }
+    function applyLang() { const texts = i18n[currLang]; for (let k in texts) { const el = document.getElementById(k); if (el) el.innerText = texts[k]; } if (currDate) document.getElementById('dateLabel').innerText = currDate; }
+    function switchPage(id) { document.querySelectorAll('.card-home, .page-gallery, .page-detail').forEach(p => p.style.display = 'none'); document.getElementById(id).style.display = 'block'; document.body.style.alignItems = (id === 'step2' ? 'flex-start' : 'center'); }
+    function goHome() { switchPage('step1'); }
+    function toggleAdmin() { document.getElementById('adminBox').classList.toggle('hidden'); }
+</script>
+</body>
+</html>
